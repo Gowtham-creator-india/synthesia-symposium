@@ -144,6 +144,7 @@ const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json());
+app.use(express.static(path.join(__dirname, "dist")));
 
 // Initialize SQLite database
 const dbPath = path.join(__dirname, 'synthesia.db');
@@ -845,6 +846,11 @@ app.put('/api/registrations/:id/status', (req, res) => {
       res.json(row);
     });
   });
+});
+
+// Catch-all route to serve the React frontend index.html for any unknown requests
+app.get(/.*/, (req, res) => {
+  res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
 app.listen(PORT, () => {
