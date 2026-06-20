@@ -1,6 +1,142 @@
 const express = require('express');
 const cors = require('cors');
-const sqlite3 = require('sqlite3').verbose();
+const { DatabaseSync } = require('node:sqlite');
+
+class SQLite3DatabaseWrapper {
+  constructor(dbPath, callback) {
+    try {
+      this.db = new DatabaseSync(dbPath);
+      if (callback) {
+        process.nextTick(() => callback(null));
+      }
+    } catch (err) {
+      if (callback) {
+        process.nextTick(() => callback(err));
+      }
+    }
+  }
+
+  serialize(callback) {
+    callback();
+  }
+
+  run(sql, params, callback) {
+    if (typeof params === 'function') {
+      callback = params;
+      params = [];
+    }
+    try {
+      const stmt = this.db.prepare(sql);
+      const info = stmt.run(...(params || []));
+      if (callback) {
+        const context = {
+          lastID: info.lastInsertRowid,
+          changes: info.changes
+        };
+        process.nextTick(() => callback.call(context, null));
+      }
+    } catch (err) {
+      console.error(`Error executing db.run (${sql}):`, err);
+      if (callback) {
+        process.nextTick(() => callback(err));
+      }
+    }
+    return this;
+  }
+
+  get(sql, params, callback) {
+    if (typeof params === 'function') {
+      callback = params;
+      params = [];
+    }
+    try {
+      const stmt = this.db.prepare(sql);
+      const row = stmt.get(...(params || []));
+      if (callback) {
+        process.nextTick(() => callback(null, row));
+      }
+    } catch (err) {
+      console.error(`Error executing db.get (${sql}):`, err);
+      if (callback) {
+        process.nextTick(() => callback(err));
+      }
+    }
+    return this;
+  }
+
+  all(sql, params, callback) {
+    if (typeof params === 'function') {
+      callback = params;
+      params = [];
+    }
+    try {
+      const stmt = this.db.prepare(sql);
+      const rows = stmt.all(...(params || []));
+      if (callback) {
+        process.nextTick(() => callback(null, rows));
+      }
+    } catch (err) {
+      console.error(`Error executing db.all (${sql}):`, err);
+      if (callback) {
+        process.nextTick(() => callback(err));
+      }
+    }
+    return this;
+  }
+
+  prepare(sql) {
+    try {
+      const stmt = this.db.prepare(sql);
+      return {
+        run: (...args) => {
+          let callback;
+          if (args.length > 0 && typeof args[args.length - 1] === 'function') {
+            callback = args.pop();
+          }
+          try {
+            const info = stmt.run(...args);
+            if (callback) {
+              const context = {
+                lastID: info.lastInsertRowid,
+                changes: info.changes
+              };
+              process.nextTick(() => callback.call(context, null));
+            }
+          } catch (err) {
+            if (callback) {
+              process.nextTick(() => callback(err));
+            } else {
+              throw err;
+            }
+          }
+        },
+        finalize: () => {
+          // No-op
+        }
+      };
+    } catch (err) {
+      throw err;
+    }
+  }
+
+  close(callback) {
+    try {
+      this.db.close();
+      if (callback) {
+        process.nextTick(() => callback(null));
+      }
+    } catch (err) {
+      if (callback) {
+        process.nextTick(() => callback(err));
+      }
+    }
+  }
+}
+
+const sqlite3 = {
+  Database: SQLite3DatabaseWrapper,
+  verbose: () => sqlite3
+};
 const path = require('path');
 
 const app = express();
